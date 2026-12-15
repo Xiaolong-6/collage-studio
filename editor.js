@@ -310,7 +310,7 @@
     $('picker').replaceChildren();
     $('markers').replaceChildren();
     slots.clear();
-    for(const outer of state.frame?[false,true]:[false]) {
+    for(const outer of layout.hasOuter?[false,true]:[false]) {
       const band=document.createElement('div'), label=document.createElement('p'), group=document.createElement('div');
       band.className='picker-band';
       label.className='picker-label';

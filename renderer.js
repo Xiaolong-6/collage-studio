@@ -28,8 +28,8 @@ const Renderer = (() => {
     }
     // Extend the outermost band past the canvas so feathering never fades the perimeter.
     const area = new Path2D();
-    if(slot.outer || !s.frame) area.rect(0,0,2*cx,2*cy);
-    if(s.frame) area.addPath(shapePath(layout.inner,cx,cy,layout.half*n));
+    if(slot.outer || !layout.hasOuter) area.rect(0,0,2*cx,2*cy);
+    if(layout.hasOuter) area.addPath(shapePath(layout.inner,cx,cy,layout.half*n));
     source.fill(area,'evenodd');
     const dest=surface(w,h);
     if(blur && 'filter' in dest) {
@@ -121,8 +121,8 @@ const Renderer = (() => {
     const w=canvas.width,h=canvas.height,cx=w/2,cy=h/2;
     const bounds=shapePath(s.shape,cx,cy,cx,cy);
     const region=new Path2D();
-    if(slot.outer || !s.frame) region.addPath(bounds);
-    if(s.frame) region.addPath(shapePath(layout.inner,cx,cy,layout.half*Math.min(w,h)));
+    if(slot.outer || !layout.hasOuter) region.addPath(bounds);
+    if(layout.hasOuter) region.addPath(shapePath(layout.inner,cx,cy,layout.half*Math.min(w,h)));
     const wedge=new Path2D();
     wedge.moveTo(cx,cy);
     wedge.arc(cx,cy,Math.hypot(w,h),slot.a-Math.PI/2,slot.b-Math.PI/2);

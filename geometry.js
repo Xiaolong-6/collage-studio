@@ -17,6 +17,8 @@ const Geometry = (() => {
     const {width,height}=dimensions(s);
     const short=Math.min(width,height), W=width/short,H=height/short;
     const inner=s.inside;
+    // Coincident outlines have no outer band. Keep the saved photos in the editor.
+    const hasOuter=s.frame && !(s.ratio===100 && width===height && inner===s.shape);
     const half=s.ratio/200/(inner==='square' && s.shape==='circle'?Math.SQRT2:1);
     const outerRadius=t=>radius(s.shape,W/2,H/2,t);
     const innerRadius=t=>radius(inner,half,half,t);
@@ -42,7 +44,18 @@ const Geometry = (() => {
         const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
         const x=Math.min(...xs),y=Math.min(...ys);
         const w=Math.max(...xs)-x,h=Math.max(...ys)-y;
-        const mid=angle((i+.5)*TAU/count);
+        let mid=angle((i+.5)*TAU/count);
+        // At tangency a sector's midpoint can land on the canvas boundary.
+        // Move the add button into the visible part of that sector.
+        if(outer && s.ratio===100 && far(mid)-near(mid)<.04) {
+          let best=0;
+          for(let j=1;j<64;j++) {
+            const t=a+(b-a)*j/64;
+            const room=Math.min(far(t)-near(t),t-a,b-t);
+            if(room>best) {best=room;mid=t;}
+          }
+          if(best<1e-10) continue;
+        }
         const r=outer?(near(mid)+far(mid))/2:count===1?0:far(mid)*(count===2?.47:.63);
         const label=outer?'Outer':s.frame?'Inner':'Section';
         const edge=count===1?1:2*r*Math.sin(Math.min(mid-a,b-mid,Math.PI/2));
@@ -52,15 +65,15 @@ const Geometry = (() => {
       }
     }
     band(false,s.count);
-    if(s.frame) band(true,s.outside);
+    if(hasOuter) band(true,s.outside);
     function hit(x,y) {
       const dx=(x-.5)*W,dy=(y-.5)*H,d=Math.hypot(dx,dy);
       const angle=(Math.atan2(dx,-dy)+TAU)%TAU;
       if(d>outerRadius(angle)+1e-10) return;
-      const outer=s.frame && d>innerRadius(angle);
+      const outer=hasOuter && d>innerRadius(angle)+1e-10;
       return slots.find(slot=>slot.outer===outer && angle>=slot.a && angle<slot.b);
     }
-    return {slots,hit,inner,half,width,height};
+    return {slots,hit,inner,half,width,height,hasOuter};
   }
   return {layout,dimensions};
 })();
