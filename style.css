@@ -168,3 +168,23 @@ input[type=range]::-moz-range-thumb {background:var(--purple);border:2px solid w
   #photos-panel section {flex-shrink:0}
   .aspect-inputs label,.aspect-row select {height:41px}
 }
+
+/* Reorder section thumbnails without changing canvas pan or zoom gestures. */
+#swap-tip {color:var(--muted);font-size:.8125rem;line-height:1.45;margin-top:-8px}
+.slot {user-select:none;-webkit-user-select:none}
+.slot.filled {cursor:grab;touch-action:none;-webkit-touch-callout:none}
+#picker.dragging,#picker.dragging .slot {cursor:grabbing}
+.slot.drag-source {opacity:.48;border-style:dashed}
+#picker .slot.drop-target {background:var(--tint);border-color:var(--purple);box-shadow:0 0 0 2px var(--purple)}
+.drag-photo {position:fixed;z-index:20;pointer-events:none;transform:translate(-50%,-115%) rotate(-5deg);width:58px;height:48px;border:2px solid white;border-radius:8px;background-size:cover;background-position:center;box-shadow:0 6px 16px #241c5040}
+
+#clear {color:#b52344;font-size:.875rem;padding:6px 9px;margin:-5px -5px -5px 0}
+#clear:hover {background:#fff1f4}
+#clear-dialog {width:min(390px,calc(100% - 32px));border:1px solid var(--line);border-radius:16px;padding:22px;color:var(--ink);box-shadow:0 12px 50px #24223626}
+#clear-dialog::backdrop {background:#19162d66}
+#clear-dialog h2 {font-size:1.15rem}
+#clear-note {margin:10px 0 22px;font-size:.9rem;line-height:1.55;color:var(--muted)}
+#clear-dialog .actions {justify-content:flex-end;font-size:.875rem}
+#cancel-clear {border:1px solid var(--line)}
+#confirm-clear {color:white;background:#b52344}
+#confirm-clear:hover {background:#981d39}

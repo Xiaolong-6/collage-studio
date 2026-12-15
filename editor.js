@@ -9,7 +9,8 @@
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   // Store crop values by value and share immutable image data between revisions.
   const undo=[], redo=[], urls=new Set(), stored=new Map();
-  let lastAction='',lastTime=0;
+  let lastAction='',lastTime=0,photoGeneration=0;
+  let channel;
   function snapshot() {
     return {settings:{...state}, images:[...photos].map(([id,p])=>[id,{...p}])};
   }
@@ -127,6 +128,7 @@
   let panel='layout',customAspect=false;
   const tabs=['layout','photos'];
   function switchPanel(next,focusTab=false) {
+    if(next!=='photos') cancelTransfer();
     const changed=panel!==next;
     panel=next;
     for(const name of tabs) {
@@ -206,7 +208,105 @@
     updateSelection();
     saveSoon();
   }
+  // Move whole photo records so zoom and offsets travel with their images.
+  function swapSlots(from,to) {
+    if(from===to || !slots.has(from) || !slots.has(to) || !photos.has(from)) return;
+    const source=photos.get(from), target=photos.get(to);
+    const before=slots.get(to).button.getBoundingClientRect().top;
+    checkpoint();
+    photos.set(to,source);
+    if(target) photos.set(from,target);
+    else photos.delete(from);
+    state.selected=to;
+    buildPicker();
+    const destination=slots.get(to).button;
+    // Keep the drop location stable if the crop panel changes height on mobile.
+    $('photos-panel').scrollTop+=destination.getBoundingClientRect().top-before;
+    destination.focus({preventScroll:true});
+    paint();
+    save();
+  }
+
+  let transfer=null;
+  function cancelTransfer() {
+    if(!transfer) return;
+    const {button,pointer,ghost,target,scrollFrame}=transfer;
+    if(ghost) button.dataset.dragged='true';
+    transfer=null;
+    cancelAnimationFrame(scrollFrame);
+    if(button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
+    button.classList.remove('drag-source');
+    target?.classList.remove('drop-target');
+    ghost?.remove();
+    $('picker').classList.remove('dragging');
+    if(ghost) updateSelection();
+  }
+  function bindTransfers() {
+    const picker=$('picker'), pane=$('photos-panel');
+    function underPointer() {
+      const {x,y,button}=transfer;
+      const slot=document.elementFromPoint(x,y)?.closest('.slot');
+      return slot && slot!==button && picker.contains(slot)?slot:null;
+    }
+    function previewTarget() {
+      const target=underPointer();
+      if(target===transfer.target) return;
+      transfer.target?.classList.remove('drop-target');
+      transfer.target=target;
+      target?.classList.add('drop-target');
+      Renderer.selection($('outline'),state,layout,slots.get(target?.dataset.id)?.slot);
+    }
+    function scrollAtEdge() {
+      if(!transfer?.ghost) return;
+      const rect=pane.getBoundingClientRect(), {x,y}=transfer;
+      const delta=x<rect.left || x>rect.right || y<rect.top || y>rect.bottom?0:
+        Math.min(0,y-rect.top-34)+Math.max(0,y-rect.bottom+34);
+      const top=pane.scrollTop;
+      pane.scrollTop+=Math.sign(delta)*Math.ceil(Math.abs(delta)/3);
+      if(top!==pane.scrollTop) previewTarget();
+      transfer.scrollFrame=requestAnimationFrame(scrollAtEdge);
+    }
+    picker.addEventListener('pointerdown',e=>{
+      const button=e.target.closest('.slot.filled');
+      if(!button || e.button!==0 || !e.isPrimary || transfer || drag || slots.size<2) return;
+      delete button.dataset.dragged;
+      button.setPointerCapture(e.pointerId);
+      transfer={button,pointer:e.pointerId,x:e.clientX,y:e.clientY,target:null};
+    });
+    picker.addEventListener('pointermove',e=>{
+      const t=transfer;
+      if(!t || t.pointer!==e.pointerId) return;
+      if(!t.ghost) {
+        if(Math.hypot(e.clientX-t.x,e.clientY-t.y)<6) return;
+        t.ghost=t.button.querySelector('.slot-mark').cloneNode();
+        t.ghost.className='drag-photo';
+        t.ghost.setAttribute('aria-hidden','true');
+        document.body.append(t.ghost);
+        t.button.classList.add('drag-source');
+        picker.classList.add('dragging');
+        t.scrollFrame=requestAnimationFrame(scrollAtEdge);
+      }
+      t.x=e.clientX;t.y=e.clientY;
+      t.ghost.style.left=t.x+'px';
+      t.ghost.style.top=t.y+'px';
+      previewTarget();
+    });
+    picker.addEventListener('pointerup',e=>{
+      const t=transfer;
+      if(!t || t.pointer!==e.pointerId) return;
+      t.x=e.clientX;t.y=e.clientY;
+      const destination=t.ghost && underPointer();
+      cancelTransfer();
+      if(destination) swapSlots(t.button.dataset.id,destination.dataset.id);
+    });
+    for(const event of ['pointercancel','lostpointercapture']) {
+      picker.addEventListener(event,e=>{if(transfer?.pointer===e.pointerId) cancelTransfer();});
+    }
+    document.addEventListener('keydown',e=>{if(e.key==='Escape') cancelTransfer();});
+    window.addEventListener('blur',cancelTransfer);
+  }
   function buildPicker() {
+    cancelTransfer();
     $('picker').replaceChildren();
     $('markers').replaceChildren();
     slots.clear();
@@ -224,13 +324,20 @@
       for(const slot of layout.slots.filter(item=>item.outer===outer)) {
         const button=document.createElement('button'), thumb=document.createElement('span');
         button.className='slot';
+        button.dataset.id=slot.id;
         button.setAttribute('aria-label',slot.name);
         button.title=slot.name;
         thumb.className='slot-mark';
         thumb.style.backgroundColor=slot.color;
         const photo=photos.get(slot.id);
         let marker;
-        if(photo) thumb.style.backgroundImage='url("'+photo.url+'")';
+        if(photo) {
+          thumb.style.backgroundImage='url("'+photo.url+'")';
+          if(layout.slots.length>1) {
+            button.classList.add('filled');
+            button.title=slot.name+' · Drag to another section';
+          }
+        }
         else {
           marker=document.createElement('span');
           marker.className='marker';
@@ -242,7 +349,8 @@
         }
         button.append(thumb,String(slot.i+1));
         group.append(button);
-        button.onclick=()=>{
+        button.onclick=e=>{
+          if(e.detail && button.dataset.dragged) return;
           select(slot.id);
           revealCrop();
         };
@@ -250,6 +358,7 @@
       }
     }
     const used=[...slots.keys()].filter(key=>photos.has(key)).length;
+    $('swap-tip').hidden=!used || slots.size<2;
     $('progress').textContent=used+'/'+slots.size;
     $('progress').setAttribute('aria-label',used+' of '+slots.size+' filled');
     $('import').disabled=used===slots.size;
@@ -344,6 +453,64 @@
     buildPicker();
     paint();
   }
+  // Discard all sections, including those hidden by a change in the layout.
+  function discardPhotos() {
+    photoGeneration++;
+    cancelTransfer();
+    for(const id of pointers.keys()) if(canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    pointers.clear();
+    pinch=drag=choosing=null;
+    $('file').value='';
+    photos.clear();
+    stored.clear();
+    undo.length=redo.length=0;
+    lastAction='';
+    historyButtons(); // Revokes all unreferenced blob URLs.
+    state.selected='i0';
+    buildPicker();
+    clearTimeout(saveTimer);
+    $('photos-panel').scrollTop=0;
+    paint();
+  }
+  function bindClear() {
+    const dialog=$('clear-dialog');
+    // Keep an older open tab from restoring the cleared draft on pagehide.
+    if(location.origin!=='null' && typeof BroadcastChannel==='function') {
+      channel=new BroadcastChannel('collage-studio-photos');
+      channel.onmessage=e=>{
+        if(e.data!=='clear') return;
+        dialog.close();
+        discardPhotos();
+        notify('Photos cleared in another tab.');
+      };
+    }
+    $('clear').onclick=()=>dialog.showModal();
+    $('cancel-clear').onclick=()=>dialog.close();
+    $('confirm-clear').onclick=()=>{
+      dialog.close();
+      discardPhotos();
+      channel?.postMessage('clear');
+      const failed=()=>{
+        $('clear').disabled=false;
+        storageError();
+        notify('Canvas cleared. Could not verify deletion of the local photo cache.');
+      };
+      if(!db) return failed();
+      $('clear').disabled=true;
+      try {
+        const tx=db.transaction('studio','readwrite');
+        tx.onabort=failed;
+        tx.oncomplete=()=>{
+          $('clear').disabled=false;
+          notify('Photos and local cache cleared. Layout kept.');
+        };
+        // One transaction drops old blobs and crops, including unreadable entries.
+        const store=tx.objectStore('studio');
+        store.clear();
+        store.put(state,'layout');
+      } catch { failed(); }
+    };
+  }
   function choose(id) {
     choosing=id;
     $('file').multiple=!photos.has(id);
@@ -351,6 +518,8 @@
     $('file').click();
   }
   async function insert(id,files) {
+    if($('clear-dialog').open) return;
+    const generation=photoGeneration;
     const list=Array.from(files).filter(f=>!f.type || f.type.startsWith('image/'));
     if(!list.length) return notify('Choose an image file to continue.');
     const keys=[...slots.keys()];
@@ -361,6 +530,10 @@
     for(const file of list) {
       if(loaded.length>=targets.length) break;
       try {loaded.push(await loadPhoto(file));} catch { /* Continue with other valid images. */ }
+      if(generation!==photoGeneration) {
+        for(const photo of loaded) URL.revokeObjectURL(photo.url);
+        return;
+      }
     }
     if(!loaded.length) return notify('Could not open this image. Try a PNG, JPEG or WebP file.');
     checkpoint();
@@ -483,7 +656,7 @@
       if(e.clipboardData?.files.length) insert(state.selected,e.clipboardData.files);
     });
     document.addEventListener('keydown',e=>{
-      if(e.target.type==='number') return;
+      if(e.target.type==='number' || $('clear-dialog').open) return;
       if(e.ctrlKey||e.metaKey) {
         const key=e.key.toLowerCase();
         if(key==='z'||key==='y') {
@@ -524,6 +697,8 @@
   }
   function bind() {
     bindPanels();
+    bindTransfers();
+    bindClear();
     bindAspect();
     for(const key of ['shape','inside']) {
       for(const btn of $(key).children) btn.onclick=()=>{if(state[key]!==btn.dataset.shape){checkpoint();state[key]=btn.dataset.shape;refresh();}};

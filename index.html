@@ -108,7 +108,11 @@
     </div>
     <div id="photos-panel" role="tabpanel" aria-labelledby="photos-tab" hidden>
       <section>
-        <h2>Photo sections</h2>
+        <div class="line">
+          <h2>Photo sections</h2>
+          <button id="clear" title="Clear all photos and their local cache" aria-haspopup="dialog">Clear</button>
+        </div>
+        <p id="swap-tip" hidden>Drag a thumbnail to swap photos or move it to an empty section.</p>
         <div id="picker"></div>
       </section>
       <section>
@@ -131,6 +135,14 @@
     </div>
   </aside>
 </main>
+<dialog id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-note">
+  <h2 id="clear-title">Clear all photos?</h2>
+  <p id="clear-note">This removes all photos, including hidden sections, from this collage and its local cache. Undo history will be cleared. Your layout and original files stay unchanged.</p>
+  <div class="actions">
+    <button id="cancel-clear" autofocus>Cancel</button>
+    <button id="confirm-clear">Clear all photos</button>
+  </div>
+</dialog>
 <div id="message" role="alert" hidden></div>
 </body>
 </html>
