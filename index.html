@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Arrange photos in circular or square sections, adjust crops, blend edges and download a PNG.">
+  <title>Collage Studio</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="geometry.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="editor.js"></script>
+</head>
+<body>
+<header>
+  <h1 class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Collage Studio</h1>
+  <div id="storage" role="status"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v13H4zM8 21h8m-4-4v4M9 10l2 2 4-4"/></svg><span>Saved in this browser</span></div>
+  <div class="history">
+    <button id="undo" aria-label="Undo" title="Undo (Ctrl / ⌘ Z)" disabled><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg></button>
+    <button id="redo" aria-label="Redo" title="Redo (Ctrl / ⌘ Shift Z)" disabled><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 6 6-6 6M21 11H10a6 6 0 0 0-6 6v2"/></svg></button>
+  </div>
+
+  <div class="actions"><button id="import" aria-label="Import photos" title="Fill empty sections with one or more photos"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a2 2 0 0 1 2-2h10M20 11v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6M3 17l5-5 4 4 3-3 5 5M19 2v6m-3-3h6M9 8h.01"/></svg><span>Import photos</span></button><button class="primary" id="export"><svg aria-hidden="true" width="15" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1v10m-4-4 4 4 4-4M1 15h14"/></svg><span>Download PNG</span></button>
+</div>
+</header>
+<main>
+  <section class="stage" aria-label="Collage preview">
+    <div class="workspace">
+      <div id="board">
+        <canvas id="artwork" width="800" height="800" aria-label="Collage canvas"></canvas>
+        <canvas id="outline" aria-hidden="true"></canvas>
+        <div id="markers" aria-hidden="true"></div>
+      </div>
+    </div>
+    <div class="stage-info">
+      <span id="hint"></span>
+      <output id="dimensions" aria-label="Export size">3000 × 3000 px</output>
+    </div>
+  </section>
+  <aside aria-label="Editor">
+    <div class="tabs" role="tablist" aria-label="Editor tools">
+      <button id="layout-tab" role="tab" aria-selected="true" aria-controls="layout-panel"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM12 3v18M12 12h9"/></svg>Layout</button>
+      <button id="photos-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="photos-panel"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-4 5 5M9 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg>Photos<span id="progress"></span></button>
+    </div>
+    <div id="layout-panel" role="tabpanel" aria-labelledby="layout-tab">
+      <section>
+        <h2>Canvas</h2>
+        <div class="field">
+          <span id="shape-label">Outer shape</span>
+          <div class="shapes" id="shape" role="group" aria-labelledby="shape-label">
+            <button data-shape="circle"><i class="round"></i>Circle</button>
+            <button data-shape="square"><i></i>Square</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="aspect">Aspect ratio</label>
+          <div class="aspect-row"><select id="aspect">
+          <option value="1:1">1:1 · Square</option>
+          <optgroup label="Landscape">
+            <option value="4:3">4:3 · Landscape</option><option value="3:2">3:2 · Landscape</option><option value="16:9">16:9 · Landscape</option><option value="2:1">2:1 · Landscape</option><option value="5:4">5:4 · Landscape</option><option value="21:9">21:9 · Landscape</option>
+          </optgroup>
+          <optgroup label="Portrait">
+            <option value="3:4">3:4 · Portrait</option><option value="2:3">2:3 · Portrait</option><option value="9:16">9:16 · Portrait</option><option value="1:2">1:2 · Portrait</option><option value="4:5">4:5 · Portrait</option><option value="9:21">9:21 · Portrait</option>
+          </optgroup>
+          <option value="custom">Custom</option>
+        </select><button id="swap" aria-label="Swap width and height" title="Swap width and height"><svg width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 8h16l-4-4M20 16H4l4 4"/></svg></button></div>
+          <div class="aspect-inputs" hidden>
+            <label>W<input type="number" step="any" min="0.001" max="99999" inputmode="decimal" id="aspectW" aria-label="Aspect width" value="1"></label>
+            <span aria-hidden="true">:</span>
+            <label>H<input type="number" step="any" min="0.001" max="99999" inputmode="decimal" id="aspectH" aria-label="Aspect height" value="1"></label>
+          </div>
+        </div>
+      </section>
+      <section>
+        <h2>Sections</h2>
+        <label class="line toggle">Outer frame<input type="checkbox" role="switch" id="frame"></label>
+        <div class="frame-only"><div class="line counter">
+          <label for="outside" id="outside-label">Outer sections</label>
+          <div class="stepper">
+            <button aria-label="Decrease outer sections" data-step="-1" data-key="outside"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button>
+            <select id="outside"></select>
+            <button aria-label="Increase outer sections" data-step="1" data-key="outside"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button>
+          </div>
+        </div></div>
+        <div class="frame-only"><div class="field">
+          <span id="inside-label">Inner shape</span>
+          <div class="shapes" id="inside" role="group" aria-labelledby="inside-label">
+            <button data-shape="circle"><i class="round"></i>Circle</button>
+            <button data-shape="square"><i></i>Square</button>
+          </div>
+        </div></div>
+        <div class="line counter">
+          <label for="count" id="count-label">Inner sections</label>
+          <div class="stepper">
+            <button aria-label="Decrease inner sections" data-step="-1" data-key="count"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button>
+            <select id="count"></select>
+            <button aria-label="Increase inner sections" data-step="1" data-key="count"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button>
+          </div>
+        </div>
+        <div class="frame-only"><div class="slider"><label for="ratio"><span id="ratio-label">Inner size</span><output id="ratio-value"></output></label>
+          <input type="range" min="15" max="90" id="ratio" aria-labelledby="ratio-label"></div></div>
+      </section>
+      <section>
+        <label class="line toggle">Feathering<input type="checkbox" role="switch" id="feather"></label>
+        <div id="transition"><div class="slider"><label for="width"><span id="width-label">Transition width</span><output id="width-value"></output></label>
+          <input type="range" min="1" max="40" id="width" aria-labelledby="width-label"></div></div>
+        <p id="feather-note">Blend edges between all photos.</p>
+      </section>
+    </div>
+    <div id="photos-panel" role="tabpanel" aria-labelledby="photos-tab" hidden>
+      <section>
+        <h2>Photo sections</h2>
+        <div id="picker"></div>
+      </section>
+      <section>
+        <div class="line"><h2 id="selected"></h2><button id="reset" hidden>Reset crop</button></div>
+        <div class="photo-row">
+          <button id="choose"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>Add photo</span></button>
+          <button id="remove" aria-label="Remove photo" title="Remove photo" hidden><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M10 10v7m4-7v7M5 6l1 14h12l1-14M9 6V3h6v3"/></svg></button>
+        </div>
+        <input id="file" multiple type="file" accept="image/*" hidden>
+        <div id="crop" hidden>
+          <div class="slider"><label for="zoom"><span id="zoom-label">Zoom</span><output id="zoom-value"></output></label>
+          <input type="range" min="25" max="400" id="zoom" aria-labelledby="zoom-label"></div>
+          <div class="slider"><label for="x"><span id="x-label">Horizontal position</span><output id="x-value"></output></label>
+          <input type="range" min="-100" max="100" id="x" aria-labelledby="x-label"></div>
+          <div class="slider"><label for="y"><span id="y-label">Vertical position</span><output id="y-value"></output></label>
+          <input type="range" min="-100" max="100" id="y" aria-labelledby="y-label"></div>
+        </div>
+        <p id="empty-photo">Add a photo here, or use Import to fill several empty sections at once.</p>
+      </section>
+    </div>
+  </aside>
+</main>
+<div id="message" role="alert" hidden></div>
+</body>
+</html>
